@@ -1,0 +1,61 @@
+symbol,status,is_years,n_samples,share_profitable_is,median_is_yearly,best_is_yearly,best_is_params,default_is_yearly,default_oos_yearly,buy_hold_is_yearly,n_eligible,rank_score,share_profitable_h1,median_h1_yearly,share_profitable_h2,median_h2_yearly
+BTCUSDT,ok,3.8,61,0.0164,-19.06,2.57,"{""asia_start"": 20, ""exit_hour"": 16, ""mss_end"": 5, ""mss_lookback"": 11, ""range_max_atr"": 1.5, ""sides"": ""both"", ""stop_buf"": 0.1, ""target_mode"": ""r"", ""target_r"": 2.0, ""trend_ma"": 50, ""win_end"": 5, ""win_start"": 2}",-35.86,-32.5,59.31,0,1.4487,0.0164,-19.51,0.0492,-17.31
+ETHUSDT,ok,3.8,61,0.082,-12.43,5.42,"{""asia_start"": 20, ""exit_hour"": 16, ""mss_end"": 6, ""mss_lookback"": 10, ""range_max_atr"": 0.0, ""sides"": ""both"", ""stop_buf"": 0.1, ""target_mode"": ""r"", ""target_r"": 5.0, ""trend_ma"": 50, ""win_end"": 5, ""win_start"": 2}",-29.11,-31.07,61.86,0,8.0724,0.0328,-12.29,0.1639,-12.03
+BNBUSDT,ok,3.6,61,0.0656,-18.84,2.64,"{""asia_start"": 20, ""exit_hour"": 16, ""mss_end"": 8, ""mss_lookback"": 11, ""range_max_atr"": 0.25, ""sides"": ""both"", ""stop_buf"": 0.5, ""target_mode"": ""r"", ""target_r"": 5.0, ""trend_ma"": 0, ""win_end"": 5, ""win_start"": 2}",-23.76,-27.93,169.84,0,6.369,0.0492,-26.09,0.1311,-10.04
+XRPUSDT,ok,3.1,61,0.0,-20.54,,,-36.76,-25.43,29.09,0,-0.2054,0.0,-16.98,0.0492,-24.42
+SOLUSDT,too little in-sample history (0.8 years < 2.0),,,,,,,,,,,,,,,
+TRXUSDT,ok,3.0,61,0.0,-16.25,,,-28.32,-22.17,50.38,0,-0.1625,0.0328,-17.66,0.0984,-15.65
+HYPEUSDT,too little in-sample history (listed after the out-of-sample start),,,,,,,,,,,,,,,
+ZECUSDT,ok,2.2,61,0.0,-42.09,,,-60.01,-18.16,87.03,0,-0.4209,0.0,-43.35,0.0164,-43.27
+DOGEUSDT,too little in-sample history (1.9 years < 2.0),,,,,,,,,,,,,,,
+LINKUSDT,ok,2.4,61,0.0164,-23.42,1.41,"{""asia_start"": 20, ""exit_hour"": 16, ""mss_end"": 7, ""mss_lookback"": 11, ""range_max_atr"": 0.25, ""sides"": ""both"", ""stop_buf"": 0.0, ""target_mode"": ""r"", ""target_r"": 1.0, ""trend_ma"": 50, ""win_end"": 5, ""win_start"": 2}",-46.18,-34.19,143.98,0,1.4051,0.0164,-30.27,0.1639,-18.46
+ADAUSDT,ok,3.1,61,0.0164,-24.31,0.62,"{""asia_start"": 20, ""exit_hour"": 16, ""mss_end"": 7, ""mss_lookback"": 3, ""range_max_atr"": 0.25, ""sides"": ""both"", ""stop_buf"": 0.4, ""target_mode"": ""r"", ""target_r"": 4.5, ""trend_ma"": 50, ""win_end"": 5, ""win_start"": 2}",-33.19,-29.64,148.21,0,1.3962,0.0,-18.41,0.0328,-30.8
+XLMUSDT,ok,3.0,61,0.0328,-22.69,1.16,"{""asia_start"": 20, ""exit_hour"": 16, ""mss_end"": 8, ""mss_lookback"": 11, ""range_max_atr"": 0.25, ""sides"": ""both"", ""stop_buf"": 0.5, ""target_mode"": ""r"", ""target_r"": 5.0, ""trend_ma"": 0, ""win_end"": 5, ""win_start"": 2}",-25.8,-26.83,30.73,0,3.0518,0.0164,-20.15,0.0656,-22.96
+BCHUSDT,too little in-sample history (1.5 years < 2.0),,,,,,,,,,,,,,,
+NEARUSDT,too little in-sample history (0.6 years < 2.0),,,,,,,,,,,,,,,
+LTCUSDT,ok,3.5,61,0.082,-20.54,9.56,"{""asia_start"": 20, ""exit_hour"": 16, ""mss_end"": 7, ""mss_lookback"": 3, ""range_max_atr"": 0.25, ""sides"": ""both"", ""stop_buf"": 0.4, ""target_mode"": ""r"", ""target_r"": 4.5, ""trend_ma"": 50, ""win_end"": 5, ""win_start"": 2}",-43.06,-31.63,20.38,0,7.9913,0.0328,-16.11,0.1311,-24.05
+AVAXUSDT,too little in-sample history (0.7 years < 2.0),,,,,,,,,,,,,,,
+UNIUSDT,too little in-sample history (0.7 years < 2.0),,,,,,,,,,,,,,,
+GRAMUSDT,too little in-sample history (listed after the out-of-sample start),,,,,,,,,,,,,,,
+SUIUSDT,too little in-sample history (listed after the out-of-sample start),,,,,,,,,,,,,,,
+HBARUSDT,too little in-sample history (1.7 years < 2.0),,,,,,,,,,,,,,,
+QNTUSDT,too little in-sample history (listed after the out-of-sample start),,,,,,,,,,,,,,,
+TAOUSDT,too little in-sample history (listed after the out-of-sample start),,,,,,,,,,,,,,,
+SHIBUSDT,too little in-sample history (0.1 years < 2.0),,,,,,,,,,,,,,,
+AAVEUSDT,too little in-sample history (0.6 years < 2.0),,,,,,,,,,,,,,,
+PEPEUSDT,too little in-sample history (listed after the out-of-sample start),,,,,,,,,,,,,,,
+ONDOUSDT,too little in-sample history (listed after the out-of-sample start),,,,,,,,,,,,,,,
+ENAUSDT,too little in-sample history (listed after the out-of-sample start),,,,,,,,,,,,,,,
+WLFIUSDT,too little in-sample history (listed after the out-of-sample start),,,,,,,,,,,,,,,
+ASTERUSDT,too little in-sample history (listed after the out-of-sample start),,,,,,,,,,,,,,,
+JSTUSDT,too little in-sample history (0.8 years < 2.0),,,,,,,,,,,,,,,
+DOTUSDT,too little in-sample history (0.8 years < 2.0),,,,,,,,,,,,,,,
+ICPUSDT,too little in-sample history (0.1 years < 2.0),,,,,,,,,,,,,,,
+MORPHOUSDT,too little in-sample history (listed after the out-of-sample start),,,,,,,,,,,,,,,
+SKYUSDT,too little in-sample history (listed after the out-of-sample start),,,,,,,,,,,,,,,
+ETCUSDT,ok,3.0,61,0.0164,-26.1,4.68,"{""asia_start"": 20, ""exit_hour"": 16, ""mss_end"": 7, ""mss_lookback"": 11, ""range_max_atr"": 0.25, ""sides"": ""both"", ""stop_buf"": 0.0, ""target_mode"": ""r"", ""target_r"": 1.0, ""trend_ma"": 50, ""win_end"": 5, ""win_start"": 2}",-41.39,-34.18,87.51,0,1.3783,0.2623,-9.73,0.0164,-40.75
+WLDUSDT,too little in-sample history (listed after the out-of-sample start),,,,,,,,,,,,,,,
+PUMPUSDT,too little in-sample history (listed after the out-of-sample start),,,,,,,,,,,,,,,
+POLUSDT,too little in-sample history (listed after the out-of-sample start),,,,,,,,,,,,,,,
+NIGHTUSDT,too little in-sample history (listed after the out-of-sample start),,,,,,,,,,,,,,,
+JUPUSDT,too little in-sample history (listed after the out-of-sample start),,,,,,,,,,,,,,,
+ARBUSDT,too little in-sample history (listed after the out-of-sample start),,,,,,,,,,,,,,,
+ALGOUSDT,too little in-sample history (2.0 years < 2.0),,,,,,,,,,,,,,,
+RENDERUSDT,too little in-sample history (listed after the out-of-sample start),,,,,,,,,,,,,,,
+ATOMUSDT,ok,2.1,61,0.0492,-20.0,9.34,"{""asia_start"": 20, ""exit_hour"": 16, ""mss_end"": 6, ""mss_lookback"": 3, ""range_max_atr"": 0.25, ""sides"": ""both"", ""stop_buf"": 0.1, ""target_mode"": ""r"", ""target_r"": 2.5, ""trend_ma"": 100, ""win_end"": 5, ""win_start"": 2}",-31.11,-29.13,201.76,0,4.718,0.1967,-14.6,0.082,-26.1
+INJUSDT,too little in-sample history (0.6 years < 2.0),,,,,,,,,,,,,,,
+NEXOUSDT,too little in-sample history (listed after the out-of-sample start),,,,,,,,,,,,,,,
+CAKEUSDT,too little in-sample history (0.3 years < 2.0),,,,,,,,,,,,,,,
+STXUSDT,too little in-sample history (1.6 years < 2.0),,,,,,,,,,,,,,,
+ETHFIUSDT,too little in-sample history (listed after the out-of-sample start),,,,,,,,,,,,,,,
+FILUSDT,too little in-sample history (0.6 years < 2.0),,,,,,,,,,,,,,,
+ZROUSDT,too little in-sample history (listed after the out-of-sample start),,,,,,,,,,,,,,,
+DASHUSDT,ok,2.2,61,0.0984,-18.7,5.19,"{""asia_start"": 20, ""exit_hour"": 16, ""mss_end"": 9, ""mss_lookback"": 10, ""range_max_atr"": 0.25, ""sides"": ""both"", ""stop_buf"": 0.3, ""target_mode"": ""split"", ""target_r"": 4.5, ""trend_ma"": 100, ""win_end"": 5, ""win_start"": 2}",-39.59,-32.95,37.54,0,9.6491,0.1311,-32.7,0.377,-3.48
+VETUSDT,ok,2.9,61,0.0164,-25.92,0.93,"{""asia_start"": 20, ""exit_hour"": 16, ""mss_end"": 6, ""mss_lookback"": 10, ""range_max_atr"": 0.0, ""sides"": ""both"", ""stop_buf"": 0.1, ""target_mode"": ""r"", ""target_r"": 5.0, ""trend_ma"": 50, ""win_end"": 5, ""win_start"": 2}",-32.17,-20.29,179.96,0,1.3801,0.0,-21.95,0.0984,-27.27
+PYTHUSDT,too little in-sample history (listed after the out-of-sample start),,,,,,,,,,,,,,,
+FFUSDT,too little in-sample history (listed after the out-of-sample start),,,,,,,,,,,,,,,
+RAYUSDT,too little in-sample history (listed after the out-of-sample start),,,,,,,,,,,,,,,
+APTUSDT,too little in-sample history (listed after the out-of-sample start),,,,,,,,,,,,,,,
+TIAUSDT,too little in-sample history (listed after the out-of-sample start),,,,,,,,,,,,,,,
+KITEUSDT,too little in-sample history (listed after the out-of-sample start),,,,,,,,,,,,,,,
+AEROUSDT,too little in-sample history (listed after the out-of-sample start),,,,,,,,,,,,,,,
