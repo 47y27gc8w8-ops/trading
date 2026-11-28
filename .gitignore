@@ -12,3 +12,4 @@ strategies/eurusd_breakout_bl/data/
 
 # EURUSD 15m bars for strategies/AMD (copied from strategies/eurusd_breakout_bl/data, histdata.com)
 strategies/AMD/data/
+strategies/amd_mss/data/
