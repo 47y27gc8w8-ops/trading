@@ -1,0 +1,31 @@
+# News-events paper bot (src/news/trader.py). PAPER ONLY.
+# Trades only SEC 8-K events (the backtested source). A rule is booked (mode: paper) only when it paid
+# after costs in scripts/news/event_study.py; anything weaker runs as mode: shadow (journal only).
+#
+# Event study 2026-11-28 (505 S&P stocks, 2016-2026, entry 60 s after SEC acceptance, Alpaca 1-min SIP):
+#  - CEO/CFO departures and appointments: significant but small negative drift (-0.2..-0.7 % to the
+#    close / next day, t -2..-3, n 160-530 per group) -> smaller than costs (0.3 % RTH, 0.9 % extended).
+#  - bankruptcy, restatement, delisting, impairment, restructuring, cyber, change of control: no edge.
+#  - merger target/acquirer: not measurable (survivorship + text can't tell target from buyer).
+#  - first reaction >= 2 % within 5 min, follow it to the close: +3.3 % (n 32, t 2.2) up and -6.8 %
+#    (n 12, t -3.2) down, but it vanishes with a 15-min window -> unproven, shadow only.
+# Rule fields: name, types, trigger event|reaction, window_min, min_move, side long|short|follow|fade,
+# hold close|1d|3d|<N>m, max_age_s, sessions [rth, ext], abrupt_only, mode paper|shadow, enabled.
+start_balance_chf: 10000
+fee_pct: 0.10
+slippage_pct: 0.05
+position_pct: 20      # of equity per booked trade
+max_positions: 5
+backtest: {note: "no rule proven yet; see comments in config/news_trading.yaml"}
+rules:
+  - name: big-reaction-follow
+    mode: shadow
+    trigger: reaction
+    types: [ceo_departure, ceo_return, ceo_appointment, cfo_departure, merger_target, merger_acquirer,
+            bankruptcy, restatement, delisting_notice, cyber_incident, change_in_control, debt_acceleration,
+            impairment, restructuring]
+    window_min: 5
+    min_move: 0.02
+    side: follow
+    hold: close
+    max_age_s: 1800

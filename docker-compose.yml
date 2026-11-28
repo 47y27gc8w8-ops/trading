@@ -50,6 +50,39 @@ services:
       retries: 3
       start_period: 600s
 
+  # Market-moving news: SEC 8-K feed every 2 s + PR Newswire RSS + Alpaca news stream -> data/news/news.db
+  # (src/news/watcher.py). SEC requires a contact in the User-Agent (SEC_USER_AGENT, see src/news/edgar.py).
+  news-watcher:
+    <<: *base
+    command: python -m src.news.watcher
+    environment:
+      TZ: UTC
+      ALPACA_KEY_ID: "${ALPACA_KEY_ID:-}"
+      ALPACA_SECRET_KEY: "${ALPACA_SECRET_KEY:-}"
+      EDGAR_POLL: "2"
+    restart: unless-stopped
+    stop_grace_period: 20s
+    healthcheck:   # unhealthy if the EDGAR loop hasn't written a heartbeat for 2 minutes
+      test: ["CMD", "python", "-c", "import sqlite3,time,sys; r=sqlite3.connect('/app/data/news/news.db').execute(\"select at from heartbeat where source='edgar'\").fetchone(); sys.exit(not r or time.time()-r[0]>120)"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
+  # News-events paper bot (src/news/trader.py): trades fresh 8-K events per config/news_trading.yaml,
+  # fills recorded in data/brokers/brokers.db (shows on /brokers). PAPER ONLY.
+  news-trader:
+    <<: *base
+    command: python -m src.news.trader
+    environment:
+      TZ: UTC
+      HOME: /tmp
+      ALPACA_KEY_ID: "${ALPACA_KEY_ID:-}"
+      ALPACA_SECRET_KEY: "${ALPACA_SECRET_KEY:-}"
+    restart: unless-stopped
+    stop_grace_period: 20s
+    depends_on: [news-watcher]
+
   dashboard:
     <<: *base
     command: uvicorn src.dashboard.app:app --host 0.0.0.0 --port 3000 --workers 1 --no-access-log

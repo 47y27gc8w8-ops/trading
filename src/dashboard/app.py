@@ -752,6 +752,36 @@ def api_system():
     }
 
 
+# -------------------------------------------------------------------- news ---
+NEWS_DB = DATA / "news" / "news.db"
+
+
+@app.get("/api/news")
+def api_news(limit: int = Query(200, le=1000), all_types: bool = False):
+    """Classified news events (src/news/watcher.py) + source heartbeats and detection lag."""
+    if not NEWS_DB.exists():
+        raise HTTPException(404, "no news database yet (data/news/news.db): start news-watcher")
+    con = sqlite3.connect(f"file:{NEWS_DB}?mode=ro", uri=True, timeout=10)
+    con.row_factory = sqlite3.Row
+    try:
+        now = time.time()
+        where = "" if all_types else "WHERE type NOT IN ('earnings','auditor_change')"
+        events = [dict(r) for r in con.execute(
+            f"SELECT id, symbol, type, rule, abrupt, rumor, source, seen_at, published, title, url, tradable, traded"
+            f" FROM events {where} ORDER BY seen_at DESC LIMIT ?", (limit,))]
+        beats = {r["source"]: {"age_s": now - r["at"], "info": r["info"]} for r in con.execute("SELECT * FROM heartbeat")}
+        counts = {r["source"]: r["n"] for r in con.execute(
+            "SELECT source, count(*) n FROM items WHERE seen_at > ? GROUP BY source", (now - 86400,))}
+        lags = [r[0] for r in con.execute(
+            "SELECT seen_at - published FROM items WHERE source='edgar' AND seen_at > ? AND published IS NOT NULL"
+            " AND seen_at - published < 3600 ORDER BY 1", (now - 86400,))]
+        lag = {"n": len(lags), "median_s": lags[len(lags) // 2] if lags else None,  # live filings only (backlog excluded)
+               "p90_s": lags[int(len(lags) * 0.9)] if lags else None}
+        return {"generated": now, "events": events, "sources": beats, "items_24h": counts, "edgar_lag": lag}
+    finally:
+        con.close()
+
+
 # ------------------------------------------------------------------ static ---
 
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
@@ -775,3 +805,8 @@ def leaderboard_page():
 @app.get("/brokers")
 def brokers_page():
     return FileResponse(STATIC / "brokers.html")
+
+
+@app.get("/news")
+def news_page():
+    return FileResponse(STATIC / "news.html")
