@@ -10,3 +10,8 @@ td.headline { max-width: 520px; overflow: hidden; text-overflow: ellipsis; white
 td.headline a { color: var(--fg); text-decoration: none; }
 td.headline a:hover { color: var(--accent); }
 @media (max-width: 900px) { .kpis { grid-template-columns: 1fr 1fr; } }
+#trades td.up, #shadow td.up, #sh-summary .up, #tr-account .up, #tr-pos .up { color: var(--up); }
+#trades td.down, #shadow td.down, #sh-summary .down, #tr-account .down, #tr-pos .down { color: var(--down); }
+#tr-account { margin: 0; }
+#tr-pos p { margin: 0 0 10px; }
+#tr-pos .tag { margin: 0 6px 6px 0; }

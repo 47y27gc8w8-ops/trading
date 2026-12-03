@@ -12,7 +12,7 @@
   <link rel="stylesheet" href="/static/tokens.css?v=2">
   <link rel="stylesheet" href="/static/leaderboard.css?v=4">
   <link rel="stylesheet" href="/static/brokers.css?v=1">
-  <link rel="stylesheet" href="/static/news.css?v=1">
+  <link rel="stylesheet" href="/static/news.css?v=3">
   <script src="/static/theme.js?v=2"></script>
 </head>
 <body>
@@ -52,13 +52,55 @@
         <div>
           <p class="eyebrow"><span class="n">05</span><span class="dash"></span>Market-moving news</p>
           <h1>News.</h1>
-          <p class="lede">SEC 8-K filings, PR Newswire and Alpaca headlines for the stock universe, classified into event types within seconds. Only SEC filings of event types that pay in the event study are traded, by the news-events bot.</p>
+          <p class="lede">SEC 8-K filings, PR Newswire and Alpaca headlines for the stock universe, classified into event types within seconds. SEC filings are traded on paper by the news-events bot when the first price reaction is big enough; rules marked unproven are booked by choice although no backtest backs them.</p>
           <p class="pill warn backtest-note"><span class="dot"></span>Paper trading only. Headlines and rumours trigger alerts, never trades.</p>
         </div>
       </div>
 
       <section class="kpis" id="kpis" aria-label="News sources"></section>
 
+      <section class="panel" aria-labelledby="tr-h">
+        <div class="panel-head wrap">
+          <h2 id="tr-h">Paper trades <span class="count" id="tr-count"></span></h2>
+          <p class="muted" id="tr-account"></p>
+        </div>
+        <div id="tr-pos"></div>
+        <div class="table-wrap">
+          <table id="trades">
+            <thead><tr>
+              <th class="l" scope="col">Time</th>
+              <th class="l" scope="col">Stock</th>
+              <th class="l" scope="col">Action</th>
+              <th scope="col">Price USD</th>
+              <th scope="col">Size CHF</th>
+              <th scope="col">P&amp;L CHF</th>
+              <th class="l hide-sm" scope="col">Why</th>
+            </tr></thead>
+            <tbody id="tr-body"><tr><td class="l" colspan="7">Loading…</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+      <section class="panel" aria-labelledby="sh-h">
+        <div class="panel-head wrap">
+          <h2 id="sh-h">Shadow trades <span class="count" id="sh-count"></span></h2>
+          <p class="muted" id="sh-summary">What rules in shadow mode would have traded. Not booked, no money moves.</p>
+        </div>
+        <div class="table-wrap">
+          <table id="shadow">
+            <thead><tr>
+              <th class="l" scope="col">Entry</th>
+              <th class="l" scope="col">Stock</th>
+              <th class="l" scope="col">Side</th>
+              <th class="l hide-sm" scope="col">Rule</th>
+              <th scope="col">Entry USD</th>
+              <th scope="col">Exit USD</th>
+              <th scope="col">Net</th>
+              <th class="l hide-sm" scope="col">Why</th>
+            </tr></thead>
+            <tbody id="sh-body"><tr><td class="l" colspan="8">Loading…</td></tr></tbody>
+          </table>
+        </div>
+      </section>
       <section class="panel" aria-labelledby="ev-h">
         <div class="panel-head wrap">
           <h2 id="ev-h">Events <span class="count" id="ev-count"></span></h2>
@@ -90,6 +132,6 @@
     </footer>
   </div>
 
-  <script src="/static/news.js?v=1"></script>
+  <script src="/static/news.js?v=3"></script>
 </body>
 </html>

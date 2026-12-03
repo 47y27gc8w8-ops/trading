@@ -1,5 +1,5 @@
 /* News: /api/news (classified events from src/news/watcher.py, source heartbeats, EDGAR lag).
-   Read-only: this page never trades. */
+   Read-only: the paper trades shown are booked by src/news/trader.py, never by this page. */
 "use strict";
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -48,6 +48,59 @@ function renderEvents() {
   }).join("") : `<tr><td class="l" colspan="6">No events yet.</td></tr>`;
 }
 
+const chf = (v, d = 2) => (v == null ? "–" : Number(v).toLocaleString("en-GB", { minimumFractionDigits: d, maximumFractionDigits: d }));
+const sgn = (v) => (v == null ? "–" : `${v > 0 ? "+" : ""}${chf(v)}`);
+const cls = (v) => (v > 0 ? "up" : v < 0 ? "down" : "");
+const ACTION = { buy: "Buy", sell: "Sell" };
+
+function renderTrades(b) {
+  if (!b) {
+    $("#tr-account").textContent = "news-events bot not registered yet";
+    $("#tr-body").innerHTML = `<tr><td class="l" colspan="7">No bot.</td></tr>`;
+    return;
+  }
+  const ret = b.equity / b.start - 1;
+  const c = b.closed || {};
+  $("#tr-account").innerHTML = `Equity <b>${chf(b.equity)} CHF</b> <span class="${cls(ret)}">${ret >= 0 ? "+" : ""}${(ret * 100).toFixed(2)}%</span>
+    · cash ${chf(b.cash)} · ${c.n || 0} closed, ${c.wins || 0} won, realised <span class="${cls(c.pnl)}">${sgn(c.pnl)}</span> · ${esc(b.status)}`;
+  $("#tr-pos").innerHTML = b.positions.length ? `<p class="muted">Open: ${b.positions.map((p) =>
+    `<span class="tag ${p.side === "short" ? "hot" : "done"}">${esc(p.side)} <b>${esc(p.symbol)}</b> ${chf(p.value_chf, 0)} CHF <span class="${cls(p.pnl_chf)}">${sgn(p.pnl_chf)}</span></span>`).join(" ")}</p>` : "";
+  $("#tr-count").textContent = b.trades.length;
+  $("#tr-body").innerHTML = b.trades.length ? b.trades.map((t) => {
+    const opening = t.pnl == null;
+    const act = opening ? (t.side === "buy" ? "Buy" : "Short") : (t.side === "sell" ? "Sell" : "Cover");
+    const unproven = /UNPROVEN/.test(t.reason || "") ? '<span class="tag hot">unproven</span>' : "";
+    return `<tr>
+      <td class="l nowrap">${when(Date.parse(t.ts) / 1000)}</td>
+      <td class="l"><b>${esc(t.symbol)}</b></td>
+      <td class="l">${act}${unproven}</td>
+      <td>${Number(t.price_usd).toFixed(2)}</td>
+      <td>${chf(t.notional, 0)}</td>
+      <td class="${cls(t.pnl)}">${opening ? "" : sgn(t.pnl)}</td>
+      <td class="l hide-sm headline" title="${esc(t.reason)}">${esc(t.reason)}</td></tr>`;
+  }).join("") : `<tr><td class="l" colspan="7">No paper trades yet. The bot trades when a filing's first reaction passes a rule.</td></tr>`;
+}
+
+function renderShadow(b) {
+  const rows = (b && b.shadow) || [];
+  const done = rows.filter((r) => r.status === "closed");
+  const wins = done.filter((r) => r.net_pct > 0).length;
+  const avg = done.length ? done.reduce((a, r) => a + r.net_pct, 0) / done.length : null;
+  $("#sh-count").textContent = rows.length;
+  $("#sh-summary").innerHTML = `What rules in shadow mode would have traded. Not booked, no money moves.${done.length
+    ? ` · ${done.length} closed, ${wins} won, average <span class="${cls(avg)}">${avg >= 0 ? "+" : ""}${avg.toFixed(2)}%</span> after costs` : ""}`;
+  $("#sh-body").innerHTML = rows.length ? rows.map((r) => `<tr>
+      <td class="l nowrap">${r.entry_ts ? when(Date.parse(r.entry_ts) / 1000) : "–"}</td>
+      <td class="l"><b>${esc(r.symbol)}</b></td>
+      <td class="l">${esc(human(r.side || ""))}${r.status === "open" ? '<span class="tag trade">open</span>' : ""}</td>
+      <td class="l hide-sm">${esc(r.rule)}</td>
+      <td>${r.entry != null ? Number(r.entry).toFixed(2) : "–"}</td>
+      <td>${r.exit != null ? Number(r.exit).toFixed(2) : "–"}</td>
+      <td class="${cls(r.net_pct)}">${r.net_pct != null ? `${r.net_pct > 0 ? "+" : ""}${Number(r.net_pct).toFixed(2)}%` : ""}</td>
+      <td class="l hide-sm headline" title="${esc(r.label)}">${esc(r.label || human(r.type || ""))}</td></tr>`).join("")
+    : `<tr><td class="l" colspan="8">No shadow trades yet.</td></tr>`;
+}
+
 async function load() {
   try {
     const r = await fetch("/api/news?limit=400");
@@ -55,6 +108,8 @@ async function load() {
     state.data = await r.json();
     renderKpis(state.data);
     renderEvents();
+    renderTrades(state.data.bot);
+    renderShadow(state.data.bot);
     $("#updated").textContent = `Updated ${new Date(state.data.generated * 1000).toLocaleTimeString("en-GB")}`;
   } catch (err) {
     $("#updated").textContent = "Could not load news";

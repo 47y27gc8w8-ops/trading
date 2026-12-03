@@ -11,8 +11,11 @@ Loop every 3 s:
      Long rules buy; short rules sell short (negative qty, proceeds credited to cash).
   2. open positions whose exit time has come (rule.hold: 'close' = last regular close at/after entry,
      '1d'/'3d' = that close plus 1/3 sessions; 'Nm' = N minutes) -> closed at the latest IEX trade.
-  Rules with trigger: reaction wait window_min after the filing, measure the move against the last IEX
-  1-min close before the filing, and only act if |move| >= min_move (side follow = trade in its direction).
+  Rules with trigger: reaction are judged window_min after src.news.session.reaction_start (filing + 60 s in
+  regular hours, else the next open), against the previous regular close (out-of-hours filings) or the last
+  IEX 1-min close before the filing, and only act if |move| >= min_move and the move matches `direction`
+  (up|down|both; side follow = trade in its direction). Backtest: scripts/news/reaction_study.py.
+  Pending events survive restarts (state file).
   mode: shadow books nothing: entry and exit prices go to the journal (shadow_entry / shadow_exit) as a
   live forward test of rules that are not proven yet.
 State (exit times, event ids, shadow trades) lives in the journal + data/brokers/news-events.state.json.
@@ -37,6 +40,7 @@ import yaml
 from src.brokers import db, journal, market
 from src.brokers.base import setup_logging, single_instance
 from src.news import store
+from src.news.session import previous_session, reaction_start
 
 BOT_ID = "news-events"
 CFG = db.ROOT / "config" / "news_trading.yaml"
@@ -55,13 +59,13 @@ class IEX:
         if not symbols:
             return {}
         r = self.s.get("https://data.alpaca.markets/v2/stocks/trades/latest",
-                       params={"symbols": ",".join(s.replace(".", "/") for s in symbols), "feed": "iex"}, timeout=10)
+                       params={"symbols": ",".join(s.replace("-", ".") for s in symbols), "feed": "iex"}, timeout=10)
         r.raise_for_status()
         now = datetime.now(timezone.utc)
         out = {}
         for sym, t in (r.json().get("trades") or {}).items():
             ts = datetime.fromisoformat(t["t"][:26].rstrip("Z") + "+00:00") if "." in t["t"] else datetime.fromisoformat(t["t"].replace("Z", "+00:00"))
-            out[sym.replace("/", ".")] = (float(t["p"]), (now - ts).total_seconds())
+            out[sym.replace(".", "-")] = (float(t["p"]), (now - ts).total_seconds())
         return out
 
 
@@ -93,6 +97,7 @@ class NewsBot:
             r.setdefault("types", [r["type"]] if r.get("type") else [])
             r.setdefault("trigger", "event")     # event: trade at once | reaction: trade the first move
             r.setdefault("mode", "paper")        # paper: booked fills | shadow: journal only
+            r.setdefault("proof", "backtest")    # backtest: passed the study | unproven: booked anyway (user's call)
         self.log = setup_logging(BOT_ID)
         self.fee = float(self.cfg.get("fee_pct", 0.10)) / 100
         self.slip = float(self.cfg.get("slippage_pct", 0.05)) / 100
@@ -104,10 +109,11 @@ class NewsBot:
         self.stop = False
         self.state = json.loads(STATE.read_text()) if STATE.exists() else {"open": {}, "since_id": None}
         self.state.setdefault("shadow", {})
+        self.pending: dict[str, dict] = self.state.setdefault("pending", {})   # "event id:rule" -> event, waiting
+        self.ref_cache: dict[tuple[str, str], float] = {}
         if self.state["since_id"] is None:   # first start: never trade the backlog
             row = self.news.execute("SELECT max(id) FROM events").fetchone()
             self.state["since_id"] = row[0] or 0
-        self.pending: dict[int, dict] = {}   # event id -> event row, waiting for a fresh price
         self._register()
 
     # ------------------------------------------------------------- bookkeeping
@@ -125,7 +131,7 @@ class NewsBot:
                 " ON CONFLICT(bot_id) DO UPDATE SET status=excluded.status, message=excluded.message,"
                 " started_at=excluded.started_at, heartbeat=excluded.heartbeat",
                 (BOT_ID, self.start_balance, "starting", "starting", db.now_iso(), db.now_iso()))
-        self.event("info", "start", "started with rules: " + (", ".join(f"{r['name']} ({r['mode']})" for r in self.rules) or "none"))
+        self.event("info", "start", "started with rules: " + (", ".join(f"{r['name']} ({r['mode']}, {r['proof']})" for r in self.rules) or "none"))
         self.journal("start", {"rules": self.rules, "fee_pct": self.fee * 100, "slippage_pct": self.slip * 100,
                                "since_event_id": self.state["since_id"]})
 
@@ -216,7 +222,13 @@ class NewsBot:
                     continue
                 e = dict(r)
                 e["rule"] = rule["name"]
-                e["check_at"] = (r["published"] or r["seen_at"]) + 60 * float(rule.get("window_min", 0))
+                t0 = r["published"] or r["seen_at"]
+                if rule["trigger"] == "reaction":
+                    # same timing as scripts/news/reaction_study.py: out-of-hours filings are judged at the next open
+                    t_start, e["intraday"] = reaction_start(datetime.fromtimestamp(t0, timezone.utc))
+                    e["check_at"] = t_start.timestamp() + 60 * float(rule.get("window_min", 0))
+                else:
+                    e["check_at"] = t0 + 60 * float(rule.get("window_min", 0))
                 self.pending[f"{r['id']}:{rule['name']}"] = e
                 self.journal("event", {"event_id": r["id"], "rule": rule["name"], "symbol": r["symbol"], "type": r["type"],
                                        "abrupt": r["abrupt"], "published": r["published"], "seen_at": r["seen_at"],
@@ -227,19 +239,43 @@ class NewsBot:
     def rule(self, name: str) -> dict:
         return next(r for r in self.rules if r["name"] == name)
 
-    def reaction(self, sym: str, published: float) -> tuple[float, float] | None:
-        """(move since the last IEX 1-min close before the filing, latest IEX price) or None without data."""
-        start = datetime.fromtimestamp(published, timezone.utc) - timedelta(hours=18)
-        r = self.iex.s.get("https://data.alpaca.markets/v2/stocks/bars",
-                           params={"symbols": sym.replace(".", "/"), "timeframe": "1Min", "start": start.isoformat(),
-                                   "feed": "iex", "limit": 10000}, timeout=15)
-        r.raise_for_status()
-        bars = (r.json().get("bars") or {}).get(sym.replace(".", "/")) or []
-        before = [b for b in bars if datetime.fromisoformat(b["t"].replace("Z", "+00:00")).timestamp() + 60 <= published]
+    def prev_close(self, sym: str, check_at: float) -> float | None:
+        """Official (SIP) close of the regular session before the one the reaction is judged in. SIP data
+        older than 15 min is free on Alpaca, and that close is always > 17 h old by then."""
+        d = previous_session(datetime.fromtimestamp(check_at, timezone.utc).astimezone(NY).date())
+        key = (sym, d.isoformat())
+        if key not in self.ref_cache:
+            r = self.iex.s.get("https://data.alpaca.markets/v2/stocks/bars",
+                               params={"symbols": sym.replace("-", "."), "timeframe": "1Day", "feed": "sip",
+                                       "start": f"{d.isoformat()}T00:00:00Z", "end": f"{d.isoformat()}T23:00:00Z"}, timeout=15)
+            r.raise_for_status()
+            bars = (r.json().get("bars") or {}).get(sym.replace("-", ".")) or []
+            if not bars:
+                return None
+            self.ref_cache[key] = float(bars[-1]["c"])
+        return self.ref_cache[key]
+
+    def reaction(self, sym: str, e: dict) -> tuple[float, float] | None:
+        """(first reaction, latest IEX price) or None without data. Reference: the previous regular close for
+        filings outside regular hours, else the last IEX 1-min close before the filing."""
         last = self.iex.last([sym]).get(sym)
-        if not before or not last or last[1] > 120:
+        if not last or last[1] > 120:
             return None
-        return last[0] / before[-1]["c"] - 1, last[0]
+        published = e["published"] or e["seen_at"]
+        if not e.get("intraday", True):
+            ref = self.prev_close(sym, e["check_at"])
+        else:
+            start = datetime.fromtimestamp(published, timezone.utc) - timedelta(hours=2)
+            r = self.iex.s.get("https://data.alpaca.markets/v2/stocks/bars",
+                               params={"symbols": sym.replace("-", "."), "timeframe": "1Min", "start": start.isoformat(),
+                                       "feed": "iex", "limit": 10000}, timeout=15)
+            r.raise_for_status()
+            bars = (r.json().get("bars") or {}).get(sym.replace("-", ".")) or []
+            before = [b for b in bars if datetime.fromisoformat(b["t"].replace("Z", "+00:00")).timestamp() + 60 <= published]
+            ref = before[-1]["c"] if before else None
+        if not ref:
+            return None
+        return last[0] / ref - 1, last[0]
 
     def try_entries(self):
         if not self.pending:
@@ -251,11 +287,11 @@ class NewsBot:
             rule = self.rule(e["rule"])
             if now < e["check_at"]:
                 continue
-            age = now - (e["published"] or e["seen_at"])
+            age = now - e["check_at"]
             sym, shadow = e["symbol"], rule["mode"] == "shadow"
             why = None
             if age > rule.get("max_age_s", 600):
-                why = f"too late: {age:.0f}s after the filing, no fresh price in time"
+                why = f"too late: {age:.0f}s after the check time, no fresh price / data in time"
             elif not shadow and sym in held:
                 why = "already holding this stock"
             elif not shadow and len(held) >= int(self.cfg.get("max_positions", 5)):
@@ -267,12 +303,15 @@ class NewsBot:
             side = rule.get("side", "long")
             react = None
             if not why and rule["trigger"] == "reaction":
-                rx = self.reaction(sym, e["published"] or e["seen_at"])
+                rx = self.reaction(sym, e)
                 if rx is None:
                     continue   # no IEX data yet: keep trying until max_age
                 react = rx[0]
+                direction = rule.get("direction", "both")
                 if abs(react) < float(rule.get("min_move", 0.02)):
                     why = f"first reaction {react:+.2%} below the {float(rule.get('min_move', 0.02)):.0%} threshold"
+                elif (direction == "up" and react < 0) or (direction == "down" and react > 0):
+                    why = f"first reaction {react:+.2%} is not the rule's direction ({direction})"
                 elif side == "follow":
                     side = "long" if react > 0 else "short"
                 elif side == "fade":
@@ -284,6 +323,7 @@ class NewsBot:
                 if not shadow:
                     self.news.execute("UPDATE events SET traded=-1 WHERE id=? AND traded IS NULL", (e["id"],))
                 del self.pending[key]
+                self.save()
                 continue
             px = prices.get(sym)
             if not px or px[1] > 120:
@@ -292,7 +332,8 @@ class NewsBot:
             ex_t = exit_time(entry_t, rule["hold"])
             meta = {"event_id": e["id"], "rule": rule["name"], "type": e["type"], "reaction": react,
                     "delay_s": round(now - (e["published"] or now), 1), "price_age_s": round(px[1], 1), "exit_at": ex_t.isoformat()}
-            label = f"{e['type']} [{rule['name']}] ({side}, hold {rule['hold']}): {e['title'][:110]}"
+            tag = " UNPROVEN" if rule.get("proof") == "unproven" else ""
+            label = f"{e['type']} [{rule['name']}{tag}] ({side}, hold {rule['hold']}): {e['title'][:110]}"
             if shadow:
                 self.state["shadow"][key] = {**meta, "symbol": sym, "side": side, "entry": px[0], "entry_t": entry_t.isoformat()}
                 self.journal("shadow_entry", {**meta, "symbol": sym, "side": side, "price": px[0], "label": label})

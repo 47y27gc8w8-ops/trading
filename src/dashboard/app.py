@@ -777,7 +777,51 @@ def api_news(limit: int = Query(200, le=1000), all_types: bool = False):
             " AND seen_at - published < 3600 ORDER BY 1", (now - 86400,))]
         lag = {"n": len(lags), "median_s": lags[len(lags) // 2] if lags else None,  # live filings only (backlog excluded)
                "p90_s": lags[int(len(lags) * 0.9)] if lags else None}
-        return {"generated": now, "events": events, "sources": beats, "items_24h": counts, "edgar_lag": lag}
+        return {"generated": now, "events": events, "sources": beats, "items_24h": counts, "edgar_lag": lag,
+                "bot": _news_bot()}
+    finally:
+        con.close()
+
+
+def _news_bot(n_trades: int = 100) -> dict | None:
+    """The news-events paper bot (src/news/trader.py) from brokers.db: account, open positions, trades."""
+    if not BROKERS_DB.exists():
+        return None
+    con = sqlite3.connect(f"file:{BROKERS_DB}?mode=ro", uri=True, timeout=10)
+    con.row_factory = sqlite3.Row
+    try:
+        bot = con.execute("SELECT start_balance, params FROM bots WHERE id='news-events'").fetchone()
+        st = con.execute("SELECT * FROM state WHERE bot_id='news-events'").fetchone()
+        if not bot or not st:
+            return None
+        fx = st["fx_usdchf"] or 0.0
+        pos = []
+        for r in con.execute("SELECT symbol, qty, avg_price_usd, cost, opened_at, last_price_usd FROM positions WHERE bot_id='news-events'"):
+            value = r["qty"] * (r["last_price_usd"] or r["avg_price_usd"]) * fx
+            pos.append({**dict(r), "side": "long" if r["qty"] > 0 else "short", "value_chf": value, "pnl_chf": value - r["cost"]})
+        trades = [dict(r) for r in con.execute(
+            "SELECT ts, symbol, side, qty, price_usd, notional, fee, pnl, reason FROM trades WHERE bot_id='news-events'"
+            " ORDER BY id DESC LIMIT ?", (n_trades,))]
+        closed = con.execute("SELECT count(*) n, sum(pnl > 0) wins, sum(pnl) pnl FROM trades"
+                             " WHERE bot_id='news-events' AND pnl IS NOT NULL").fetchone()
+        # shadow rules (mode: shadow) book nothing: entries/exits are journal rows, matched on event id + rule
+        shadow: dict[tuple, dict] = {}
+        for r in con.execute("SELECT ts, kind, data FROM journal WHERE bot_id='news-events'"
+                             " AND kind IN ('shadow_entry','shadow_exit') ORDER BY id DESC LIMIT 400"):
+            d = json.loads(r["data"])
+            k = (d.get("event_id"), d.get("rule"))
+            row = shadow.setdefault(k, {"symbol": d.get("symbol"), "side": d.get("side"), "rule": d.get("rule"),
+                                        "type": d.get("type"), "exit_at": d.get("exit_at"), "status": "open"})
+            if r["kind"] == "shadow_exit":
+                row.update(status="closed", exit=d.get("exit"), exit_ts=r["ts"], net_pct=d.get("net_pct"),
+                           gross_pct=d.get("gross_pct"), entry=d.get("entry"), entry_ts=d.get("entry_t"))
+            else:
+                row.update(entry=d.get("price"), entry_ts=r["ts"], label=d.get("label"))
+        shadow_rows = sorted(shadow.values(), key=lambda x: x.get("entry_ts") or "", reverse=True)[:n_trades]
+        equity = st["cash"] + sum(p["value_chf"] for p in pos)
+        return {"start": bot["start_balance"], "cash": st["cash"], "equity": equity, "status": st["status"],
+                "message": st["message"], "heartbeat": st["heartbeat"], "rules": json.loads(bot["params"] or "{}"),
+                "positions": pos, "trades": trades, "closed": dict(closed), "shadow": shadow_rows}
     finally:
         con.close()
 
