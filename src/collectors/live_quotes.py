@@ -168,6 +168,12 @@ class Poller:
         if LATEST.exists():
             try:
                 self.latest = json.loads(LATEST.read_text()).get("quotes", {})
+                # drop symbols removed from config/symbols.yaml, or they stay frozen in the file
+                wanted = set(self.crypto) | set(self.yahoo_types)
+                stale = sorted(set(self.latest) - wanted)
+                if stale:
+                    log.info("dropping %d symbols no longer configured: %s", len(stale), ", ".join(stale))
+                    self.latest = {s: q for s, q in self.latest.items() if s in wanted}
             except Exception:
                 log.warning("could not read %s, starting empty", LATEST)
         self.status: dict[str, dict] = {}
