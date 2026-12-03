@@ -9,8 +9,8 @@
 #  - merger target/acquirer: not measurable (survivorship + text can't tell target from buyer).
 #  - first reaction >= 2 % within 5 min, follow it to the close: +3.3 % (n 32, t 2.2) up and -6.8 %
 #    (n 12, t -3.2) down, but it vanishes with a 15-min window -> unproven, shadow only.
-# 2026-12-03 (user's call): big-reaction-follow is BOOKED as paper trades although unproven
-# (proof: unproven, trades carry "UNPROVEN" in their reason). Reaction timing changed to match
+# 2026-12-03: big-reaction-follow was briefly booked as unproven paper trades, then put back to shadow
+# by the user after the reaction study showed it loses (~-0.25 %/trade). Reaction timing changed to match
 # scripts/news/reaction_study.py: filings outside regular hours are judged at the next open + window_min
 # against the previous regular close; intraday filings at acceptance + 60 s + window_min.
 # Rule fields: name, types, trigger event|reaction, window_min, min_move, side long|short|follow|fade,
@@ -26,14 +26,14 @@ max_positions: 5
 # checked on >= 2023, t clustered by day; results data/news/history/reaction_study.txt):
 #  - NO cell passed (in-sample net > 0 with t >= 3).
 #  - big-reaction-follow as configured (non-earnings 8-Ks, 5 min, 2 %, hold close) LOSES: about -0.25 % net
-#    per trade in-sample and -0.2 % out-of-sample, both directions. Booked anyway (user's call, unproven).
+#    per trade in-sample and -0.2 % out-of-sample, both directions. Back to shadow (user, 2026-12-03).
 #  - best: earnings up >= 8 % at open+5 min, follow 3-5 days: +0.96 / +1.13 % net in-sample (t 3.0),
 #    +0.82 / +0.76 % out-of-sample (t 2.2 / 1.9); only ~+0.45 % net vs SPY, survivorship-inflated, 2025
 #    negative -> runs as shadow rule earnings-gap-up-drift.
 backtest: {note: "no rule proven; see reaction study comments in config/news_trading.yaml"}
 rules:
   - name: big-reaction-follow
-    mode: paper
+    mode: shadow
     proof: unproven
     trigger: reaction
     types: [ceo_departure, ceo_return, ceo_appointment, cfo_departure, merger_target, merger_acquirer,
