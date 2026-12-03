@@ -54,7 +54,10 @@ def add_item(con, source, ext_id, seen_at, published, symbols, title, url, items
 
 
 def known(con, source, ext_id) -> bool:
-    return con.execute("SELECT 1 FROM items WHERE source=? AND ext_id=?", (source, ext_id)).fetchone() is not None
+    # The watcher's EDGAR/PRN/Alpaca threads share one connection: reads need the
+    # lock too, or concurrent use raises "bad parameter or other API misuse".
+    with _lock:
+        return con.execute("SELECT 1 FROM items WHERE source=? AND ext_id=?", (source, ext_id)).fetchone() is not None
 
 
 def add_event(con, item_id, symbol, ev: dict, source, seen_at, published, title, url, tradable) -> None:
