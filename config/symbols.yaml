@@ -184,7 +184,7 @@ stock:
   - "PDD"
   - "RIVN"
   - "SOFI"
-  # --- S&P 500
+  # --- S&P 500 (AES and TECH removed 2026-12-03: delisted, Yahoo returns no data)
   - "MMM"
   - "AOS"
   - "ABT"
@@ -192,7 +192,6 @@ stock:
   - "ACN"
   - "ADBE"
   - "AMD"
-  - "AES"
   - "AFL"
   - "A"
   - "APD"
@@ -247,7 +246,6 @@ stock:
   - "BDX"
   - "BRK-B"
   - "BBY"
-  - "TECH"
   - "BIIB"
   - "BLK"
   - "BX"
