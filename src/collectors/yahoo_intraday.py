@@ -45,7 +45,16 @@ def fetch_ticker(ticker: str, period: str = "7d") -> int:
             start = end
             time.sleep(1)
     else:
-        frames.append(normalise(history(ticker, period=period, interval="1m", prepost=False)))
+        try:
+            frames.append(normalise(history(ticker, period=period, interval="1m", prepost=False)))
+        except PERMANENT:
+            # Just after a market opens (e.g. the 08:05 UTC run for SIX/LSE/Xetra, whose
+            # 1m data Yahoo delays ~15 min) period=1d is empty and yfinance calls the
+            # ticker "possibly delisted". Widen once: a live ticker returns the previous
+            # session (0 new), a really dead one is empty again and still fails.
+            if period == "5d":
+                raise
+            frames.append(normalise(history(ticker, period="5d", interval="1m", prepost=False)))
     df = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
     if df.empty:
         raise NoData(f"{ticker}: no 1m data")

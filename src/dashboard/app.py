@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import glob
 import json
+import logging
 import sqlite3
 import threading
 import time
@@ -832,8 +833,17 @@ app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 
 @app.on_event("startup")
-def _warm() -> None:  # build the slow health scan in the background right after start
-    threading.Thread(target=lambda: api_health(), daemon=True).start()
+def _warm() -> None:
+    """Build the slow health scan right after start and keep it warm, so the first visit
+    after a quiet spell doesn't show a snapshot (e.g. a failed Yahoo run) hours old."""
+    def loop():
+        while True:
+            try:
+                api_health()
+            except Exception:
+                logging.getLogger("dashboard").exception("health warm-up failed")
+            time.sleep(300)
+    threading.Thread(target=loop, daemon=True).start()
 
 
 @app.get("/")
