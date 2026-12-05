@@ -11,7 +11,7 @@
   <link rel="preload" href="/static/vendor/fonts/anton-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/static/tokens.css?v=2">
   <link rel="stylesheet" href="/static/leaderboard.css?v=4">
-  <link rel="stylesheet" href="/static/brokers.css?v=2">
+  <link rel="stylesheet" href="/static/brokers.css?v=3">
   <script src="/static/theme.js?v=2"></script>
 </head>
 <body>
@@ -90,7 +90,7 @@
 
       <section class="panel" aria-labelledby="curves-h">
         <div class="panel-head wrap">
-          <div><h2 id="curves-h">Equity curves</h2><p class="sub">Double-click a curve for its high, low, biggest win and biggest loss.</p></div>
+          <div><h2 id="curves-h">Equity curves</h2><p class="sub">Double-click a curve for its high, low, max drawdown, biggest win and biggest loss.</p></div>
           <div class="tabs" id="range" role="group" aria-label="Range">
             <button data-v="1d">1 day</button>
             <button data-v="1w">1 week</button>
@@ -149,10 +149,10 @@
       </div>
       <div class="dlg-chart curve" id="dlg-chart"></div>
       <div class="dstats" id="dlg-stats" aria-live="polite"></div>
-      <p class="dlg-note">High and low come from every recorded equity value; the chart is downsampled. ▲ marks the biggest win, ▼ the biggest loss. Trade % is the P&amp;L on the position's cost.</p>
+      <p class="dlg-note">High and low come from every recorded equity value; the chart is downsampled. ▲ marks the biggest win, ▼ the biggest loss; the red band is the max drawdown from peak to trough. Trade % is the P&amp;L on the position's cost.</p>
     </div>
   </dialog>
 
-  <script src="/static/brokers.js?v=3"></script>
+  <script src="/static/brokers.js?v=4"></script>
 </body>
 </html>

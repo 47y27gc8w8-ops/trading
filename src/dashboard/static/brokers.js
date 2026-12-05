@@ -204,6 +204,11 @@ function nearestPoint(pts, epoch) {
 function detailMarks(d, g) {
   const out = [];
   const clampT = (epoch) => Math.min(g.t1, Math.max(g.t0, epoch));   // a raw extreme can sit inside the first or last bucket
+  const dd = d.max_drawdown;
+  if (dd && dd.pct < 0) {   // shade peak → trough of the max drawdown
+    const x0 = g.x(clampT(Date.parse(dd.peak.ts) / 1000)), x1 = g.x(clampT(Date.parse(dd.trough.ts) / 1000));
+    out.push(`<rect class="dd-band" x="${x0.toFixed(1)}" y="0" width="${Math.max(1, x1 - x0).toFixed(1)}" height="${g.h - 12}"/>`);
+  }
   for (const [pt, kind, label] of [[d.high, "hi", "High"], [d.low, "lo", "Low"]]) {
     if (!pt) continue;
     const e = clampT(Date.parse(pt.ts) / 1000);
@@ -238,7 +243,12 @@ function renderDetailStats(d) {
     return statCard(label, c, sgn(t.pnl), "CHF", [`<b>${esc(symShort(t.symbol))}</b>${r == null ? "" : ` · ${pct(r)}`} · ${when(t.ts)}`,
       `<span class="why" title="${esc(t.reason)}">${esc(t.reason || "")}</span>`]);
   };
-  return point(d.high, "Highest point", "hi") + point(d.low, "Lowest point", "lo")
+  const dd = d.max_drawdown;
+  const drawdown = !dd ? statCard("Max drawdown", "dd", "–", "", ["No equity in this range"])
+    : dd.pct === 0 ? statCard("Max drawdown", "dd", pct(0), "", ["Equity never fell below a previous high"])
+    : statCard("Max drawdown", "dd", pct(dd.pct), "", [`${sgn(dd.chf)} CHF from ${chf(dd.peak.equity, 0)}`,
+      `${when(dd.peak.ts)} → ${when(dd.trough.ts)}`, dd.recovered_at ? `Recovered ${when(dd.recovered_at)}` : "Not recovered yet"]);
+  return point(d.high, "Highest point", "hi") + point(d.low, "Lowest point", "lo") + drawdown
     + trade(d.best_trade, "Biggest win", "win", d.closed_trades ? "No winning trade in this range" : "No closed trades in this range")
     + trade(d.worst_trade, "Biggest loss", "loss", d.closed_trades ? "No losing trade in this range" : "No closed trades in this range");
 }

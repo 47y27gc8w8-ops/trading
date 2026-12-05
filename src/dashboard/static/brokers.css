@@ -73,7 +73,7 @@ td small.p { display: block; font-size: 12px; color: var(--faint); font-weight: 
 /* ========================================================= bot detail dialog === */
 #bots tbody tr.openable, .curve.openable { cursor: zoom-in; }
 .openable:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.bot-detail { padding: 0; border: 0; border-radius: var(--radius); background: var(--night-2); color: var(--fg); width: min(860px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); }
+.bot-detail { padding: 0; border: 0; border-radius: var(--radius); background: var(--night-2); color: var(--fg); width: min(1000px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); }
 .bot-detail::backdrop { background: rgba(0, 0, 0, .72); }
 .bot-detail .dlg-in { padding: 22px 24px 18px; display: grid; gap: 16px; }
 .dlg-head { display: flex; align-items: flex-start; gap: 16px; }
@@ -90,12 +90,14 @@ td small.p { display: block; font-size: 12px; color: var(--faint); font-weight: 
 .dlg-chart svg .mk.hi, .dlg-chart svg .mk.win { fill: var(--up); stroke: var(--night-3); stroke-width: 1.5; }
 .dlg-chart svg .mk.lo, .dlg-chart svg .mk.loss { fill: var(--down); stroke: var(--night-3); stroke-width: 1.5; }
 .dlg-chart svg text.mk-t { font-size: 11px; font-weight: 700; }
+.dlg-chart svg .dd-band { fill: color-mix(in srgb, var(--down) 10%, transparent); }
 .dlg-chart svg text.mk-t.hi { fill: var(--up); }
 .dlg-chart svg text.mk-t.lo { fill: var(--down); }
-.dstats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--gap); }
+.dstats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--gap); }
 .dstat { background: var(--night-3); border-radius: var(--radius-in); padding: 14px 16px; min-width: 0; border-top: 3px solid var(--line-2); }
 .dstat.hi, .dstat.win { border-top-color: var(--up); }
-.dstat.lo, .dstat.loss { border-top-color: var(--down); }
+.dstat.lo, .dstat.loss, .dstat.dd { border-top-color: var(--down); }
+.dstat.dd .v { color: var(--down); }
 .dstat .k { color: var(--faint); font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; }
 .dstat .v { font: 400 28px/1 var(--display); margin: 8px 0 6px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .dstat.win .v { color: var(--up); }
@@ -110,6 +112,7 @@ td small.p { display: block; font-size: 12px; color: var(--faint); font-weight: 
   .meters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 1099px) {
+  .dstats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 719px) {

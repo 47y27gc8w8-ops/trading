@@ -720,8 +720,8 @@ def _brokers_equity(range_: str, points: int):
 @app.get("/api/brokers/{bot_id}/detail")
 def api_broker_detail(bot_id: str, range_: str = Query("all", alias="range", pattern="^(1d|1w|1m|all)$"),
                       points: int = Query(1000, ge=10, le=2000)):
-    """One bot's curve plus its extremes in the range: highest and lowest equity (from the raw rows,
-    not the downsampled curve) and the biggest realised win and loss. Cached 60 s."""
+    """One bot's curve plus its extremes in the range: highest and lowest equity and the max drawdown
+    (from the raw rows, not the downsampled curve) and the biggest realised win and loss. Cached 60 s."""
     return cached(f"broker-detail-{bot_id}-{range_}-{points}", 60, lambda: _broker_detail(bot_id, range_, points))
 
 
@@ -745,6 +745,7 @@ def _broker_detail(bot_id: str, range_: str, points: int):
             return dict(r) if r else None
 
         return {
+            "max_drawdown": _max_drawdown(con, bot_id, lo),
             "id": bot["id"], "strategy": bot["strategy"], "start_balance": bot["start_balance"], "range": range_,
             "curve": _bot_curve(con, bot_id, lo, points),
             "high": equity_point("DESC"), "low": equity_point("ASC"),
@@ -754,6 +755,26 @@ def _broker_detail(bot_id: str, range_: str, points: int):
         }
     finally:
         con.close()
+
+
+def _max_drawdown(con: sqlite3.Connection, bot_id: str, lo: str) -> dict | None:
+    """Deepest drop from a running peak within the range: the peak and trough, and when (if ever)
+    equity got back to that peak. None without equity rows; pct 0 when equity never fell."""
+    trough = con.execute(
+        "WITH r AS (SELECT ts, equity, max(equity) OVER (ORDER BY ts ROWS UNBOUNDED PRECEDING) AS peak"
+        " FROM equity WHERE bot_id=? AND ts>=?)"
+        " SELECT ts, equity, peak FROM r ORDER BY equity / peak, ts LIMIT 1", (bot_id, lo)).fetchone()
+    if trough is None:
+        return None
+    peak_ts = con.execute("SELECT max(ts) FROM equity WHERE bot_id=? AND ts>=? AND ts<=? AND equity>=?",
+                          (bot_id, lo, trough["ts"], trough["peak"])).fetchone()[0]
+    recovered = con.execute("SELECT min(ts) FROM equity WHERE bot_id=? AND ts>? AND equity>=?",
+                            (bot_id, trough["ts"], trough["peak"])).fetchone()[0]
+    return {"pct": round((trough["equity"] / trough["peak"] - 1) * 100, 4),
+            "chf": round(trough["equity"] - trough["peak"], 2),
+            "peak": {"ts": peak_ts, "equity": round(trough["peak"], 2)},
+            "trough": {"ts": trough["ts"], "equity": round(trough["equity"], 2)},
+            "recovered_at": recovered}
 
 
 @app.get("/api/brokers/trades")
