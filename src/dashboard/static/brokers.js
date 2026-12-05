@@ -94,7 +94,7 @@ function renderBots(bots) {
     const t = b.last_trade;
     const lt = t ? `<div class="lt"><span class="${t.side}">${t.side === "buy" ? "Bought" : "Sold"}</span> <b>${esc(symShort(t.symbol))}</b> · ${chf(t.notional, 0)} CHF${t.pnl != null ? ` · <span class="${cls(t.pnl)}">${sgn(t.pnl)}</span>` : ""}<br>${ago(t.ts)}</div>` : '<span class="muted">No trades yet</span>';
     const set = b.symbols.length <= 3 ? b.symbols.map(symShort).join(", ") : `${b.symbols.length} ${b.asset_class === "crypto" ? "coins" : "ETFs"}`;
-    return `<tr>
+    return `<tr class="openable" data-bot="${esc(b.id)}" tabindex="0" title="Double-click for details">
       <td class="l"><span class="nm">${esc(b.id)}</span><small class="p">${esc(human(b.strategy))} · ${esc(set)} · ${esc(b.timeframe)}</small></td>
       <td class="l"><span class="st ${esc(b.status)}"><i></i>${esc(b.status)}</span><span class="st-msg" title="${esc(b.message)}">${b.status === "down" ? `no heartbeat ${ago(b.heartbeat)}` : esc(b.message || "")}</span></td>
       <td><b>${chf(b.equity)}</b></td>
@@ -107,14 +107,20 @@ function renderBots(bots) {
 }
 
 /* -------------------------------------------------------------- curves --- */
-function curveSvg(pts, start) {
-  const w = 300, h = 120, padL = 0, padR = 40;
+/* Scales for one equity curve in a w×h viewBox; the right `padR` px hold the axis labels. */
+function curveGeom(pts, start, w = 300, h = 120, padR = 40) {
   const vals = pts.map((p) => p[1]);
   let lo = Math.min(start, ...vals), hi = Math.max(start, ...vals);
   if (hi - lo < start * 0.002) { lo -= start * 0.001; hi += start * 0.001; }
   const t0 = pts[0][0], t1 = pts[pts.length - 1][0] || t0 + 1;
-  const x = (t) => padL + ((t - t0) / Math.max(1, t1 - t0)) * (w - padL - padR);
+  const x = (t) => ((t - t0) / Math.max(1, t1 - t0)) * (w - padR);
   const y = (v) => 6 + (1 - (v - lo) / (hi - lo)) * (h - 18);
+  return { w, h, padR, lo, hi, t0, t1, x, y };
+}
+
+function curveSvg(pts, start, g = curveGeom(pts, start), marks = "") {
+  const { w, h, padR, lo, hi, t1, x, y } = g;
+  const vals = pts.map((p) => p[1]);
   const last = vals[vals.length - 1];
   const dir = last >= start ? "up" : "down";
   const line = pts.map((p) => `${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`).join(" L");
@@ -126,27 +132,23 @@ function curveSvg(pts, start) {
     <text x="${w - padR + 4}" y="${(+yb + 3).toFixed(1)}">${chf(start, 0)}</text>
     <text x="${w - padR + 4}" y="10">${chf(hi, 0)}</text>
     <text x="${w - padR + 4}" y="${h - 4}">${chf(lo, 0)}</text>
+    ${marks}
     <line class="hl" x1="0" x2="0" y1="0" y2="${h - 12}" visibility="hidden"/><circle class="hd-dot" r="3" visibility="hidden"/>
   </svg>`;
 }
 
-function attachHover(card, pts, start) {
+function attachHover(card, pts, start, g = curveGeom(pts, start)) {
   const svg = card.querySelector("svg");
   if (!svg) return;
   const read = card.querySelector(".read");
-  const w = 300, h = 120, padR = 40;
-  const vals = pts.map((p) => p[1]);
-  let lo = Math.min(start, ...vals), hi = Math.max(start, ...vals);
-  if (hi - lo < start * 0.002) { lo -= start * 0.001; hi += start * 0.001; }
-  const t0 = pts[0][0], t1 = pts[pts.length - 1][0] || t0 + 1;
   const hl = svg.querySelector(".hl"), dot = svg.querySelector(".hd-dot");
   const move = (ev) => {
     const r = svg.getBoundingClientRect();
-    const fx = Math.max(0, Math.min(1, (ev.clientX - r.left) / (r.width * (w - padR) / w)));
-    const t = t0 + fx * (t1 - t0);
+    const fx = Math.max(0, Math.min(1, (ev.clientX - r.left) / (r.width * (g.w - g.padR) / g.w)));
+    const t = g.t0 + fx * (g.t1 - g.t0);
     let i = 0; while (i < pts.length - 1 && pts[i + 1][0] <= t) i++;
     const p = pts[i];
-    const px = ((p[0] - t0) / Math.max(1, t1 - t0)) * (w - padR), py = 6 + (1 - (p[1] - lo) / (hi - lo)) * (h - 18);
+    const px = g.x(p[0]), py = g.y(p[1]);
     hl.setAttribute("x1", px); hl.setAttribute("x2", px); hl.setAttribute("visibility", "visible");
     dot.setAttribute("cx", px); dot.setAttribute("cy", py); dot.setAttribute("visibility", "visible");
     read.textContent = `${when(p[0] * 1000)} · ${chf(p[1])} CHF (${pct((p[1] / start - 1) * 100)})`;
@@ -165,7 +167,10 @@ async function loadCurves() {
     for (const b of state.bots) {
       const pts = curves[b.id] || [];
       const card = document.createElement("article");
-      card.className = "curve";
+      card.className = "curve openable";
+      card.dataset.bot = b.id;
+      card.tabIndex = 0;
+      card.title = "Double-click for details";
       const first = pts.length ? pts[0][1] : b.start_balance;
       card.innerHTML = `<div class="hd"><span class="nm">${esc(b.id)}</span><span class="eq">${chf(b.equity, 0)}<small>CHF</small></span></div>
         <div class="sub2"><span>${esc(human(b.strategy))}</span><span class="${cls(b.equity - first)}">${pct(first ? (b.equity / first - 1) * 100 : 0)} in range</span></div>
@@ -178,6 +183,122 @@ async function loadCurves() {
     $("#curves").innerHTML = `<p class="muted">Could not load equity curves: ${esc(err.message)}</p>`;
   }
 }
+
+/* ---------------------------------------------------------- bot detail --- */
+/* Double-click (or Enter on) a bot row or curve card: its curve with the highest and lowest
+   equity and the biggest win and loss in the chosen range, from /api/brokers/{id}/detail. */
+const detail = { bot: null, range: "all" };
+const DLG_W = 760, DLG_H = 260, DLG_PADR = 56;
+
+function tradeReturnPct(t) {
+  const cost = t.notional - t.fee - t.pnl;   // pnl = notional − fee − cost (src/brokers/base.py)
+  return cost > 0 ? (t.pnl / cost) * 100 : null;
+}
+
+function nearestPoint(pts, epoch) {
+  let best = pts[0];
+  for (const p of pts) if (Math.abs(p[0] - epoch) < Math.abs(best[0] - epoch)) best = p;
+  return best;
+}
+
+function detailMarks(d, g) {
+  const out = [];
+  const clampT = (epoch) => Math.min(g.t1, Math.max(g.t0, epoch));   // a raw extreme can sit inside the first or last bucket
+  for (const [pt, kind, label] of [[d.high, "hi", "High"], [d.low, "lo", "Low"]]) {
+    if (!pt) continue;
+    const e = clampT(Date.parse(pt.ts) / 1000);
+    const cx = g.x(e), cy = g.y(pt.equity);
+    const ty = kind === "hi" ? Math.max(10, cy - 8) : Math.min(g.h - 14, cy + 16);
+    const anchor = cx > (g.w - g.padR) * 0.85 ? "end" : cx < 30 ? "start" : "middle";
+    out.push(`<circle class="mk ${kind}" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="4.5"/>
+      <text class="mk-t ${kind}" x="${cx.toFixed(1)}" y="${ty.toFixed(1)}" text-anchor="${anchor}">${label} ${chf(pt.equity, 0)}</text>`);
+  }
+  for (const [t, kind] of [[d.best_trade, "win"], [d.worst_trade, "loss"]]) {
+    if (!t) continue;
+    const e = clampT(Date.parse(t.ts) / 1000);
+    const cx = g.x(e), cy = g.y(nearestPoint(d.curve, e)[1]);
+    const tri = kind === "win" ? `${cx - 5},${cy + 13} ${cx + 5},${cy + 13} ${cx},${cy + 5}` : `${cx - 5},${cy - 13} ${cx + 5},${cy - 13} ${cx},${cy - 5}`;
+    out.push(`<polygon class="mk ${kind}" points="${tri}"/>`);
+  }
+  return out.join("");
+}
+
+function statCard(label, cls_, value, unit, lines) {
+  return `<div class="dstat ${cls_}"><div class="k">${label}</div><div class="v">${value}<small>${unit}</small></div>${lines.map((l) => `<div class="s">${l}</div>`).join("")}</div>`;
+}
+
+function renderDetailStats(d) {
+  const start = d.start_balance;
+  const point = (pt, label, c) => pt
+    ? statCard(label, c, chf(pt.equity), "CHF", [`${pct((pt.equity / start - 1) * 100)} vs. start`, when(pt.ts)])
+    : statCard(label, c, "–", "", ["No equity in this range"]);
+  const trade = (t, label, c, none) => {
+    if (!t) return statCard(label, c, "–", "", [none]);
+    const r = tradeReturnPct(t);
+    return statCard(label, c, sgn(t.pnl), "CHF", [`<b>${esc(symShort(t.symbol))}</b>${r == null ? "" : ` · ${pct(r)}`} · ${when(t.ts)}`,
+      `<span class="why" title="${esc(t.reason)}">${esc(t.reason || "")}</span>`]);
+  };
+  return point(d.high, "Highest point", "hi") + point(d.low, "Lowest point", "lo")
+    + trade(d.best_trade, "Biggest win", "win", d.closed_trades ? "No winning trade in this range" : "No closed trades in this range")
+    + trade(d.worst_trade, "Biggest loss", "loss", d.closed_trades ? "No losing trade in this range" : "No closed trades in this range");
+}
+
+async function loadDetail() {
+  const dlg = $("#bot-detail"), bid = detail.bot;
+  $("#dlg-stats").innerHTML = "";
+  $("#dlg-chart").innerHTML = '<div class="empty">Loading…</div>';
+  try {
+    const r = await fetch(`/api/brokers/${encodeURIComponent(bid)}/detail?range=${detail.range}`);
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || r.statusText);
+    const d = await r.json();
+    if (detail.bot !== bid || !dlg.open) return;   // closed or switched bot while loading
+    const pts = d.curve;
+    $("#dlg-sub").textContent = `${human(d.strategy)} · ${d.closed_trades} closed trade${d.closed_trades === 1 ? "" : "s"} in range`;
+    $("#dlg-stats").innerHTML = renderDetailStats(d);
+    if (pts.length < 2) { $("#dlg-chart").innerHTML = '<div class="empty">Not enough history in this range</div>'; return; }
+    const g = curveGeom(pts, d.start_balance, DLG_W, DLG_H, DLG_PADR);
+    $("#dlg-chart").innerHTML = curveSvg(pts, d.start_balance, g, detailMarks(d, g)) + '<div class="read" aria-live="polite"></div>';
+    attachHover($("#dlg-chart"), pts, d.start_balance, g);
+  } catch (err) {
+    $("#dlg-chart").innerHTML = `<div class="empty">Could not load ${esc(bid)}: ${esc(err.message)}</div>`;
+  }
+}
+
+function openDetail(botId) {
+  const dlg = $("#bot-detail");
+  detail.bot = botId;
+  detail.range = state.range;
+  for (const x of $("#dlg-range").querySelectorAll("button")) x.classList.toggle("on", x.dataset.v === detail.range);
+  const b = state.bots.find((x) => x.id === botId);
+  $("#dlg-title").textContent = botId;
+  $("#dlg-eq").innerHTML = b ? `${chf(b.equity, 0)}<small>CHF</small>` : "";
+  $("#dlg-sub").textContent = b ? human(b.strategy) : "";
+  if (!dlg.open) dlg.showModal();
+  loadDetail();
+}
+
+function onOpenable(ev) {
+  const el = ev.target.closest(".openable[data-bot]");
+  if (!el || (ev.type === "keydown" && (ev.key !== "Enter" || ev.target !== el))) return;
+  ev.preventDefault();
+  window.getSelection()?.removeAllRanges();   // a double-click also selects a word
+  openDetail(el.dataset.bot);
+}
+
+for (const box of [$("#bots-body"), $("#curves")]) {
+  box.addEventListener("dblclick", onOpenable);
+  box.addEventListener("keydown", onOpenable);
+}
+$("#dlg-range").addEventListener("click", (ev) => {
+  const b = ev.target.closest("button");
+  if (!b) return;
+  for (const x of $("#dlg-range").querySelectorAll("button")) x.classList.toggle("on", x === b);
+  detail.range = b.dataset.v;
+  loadDetail();
+});
+$("#dlg-close").addEventListener("click", () => $("#bot-detail").close());
+$("#bot-detail").addEventListener("click", (ev) => { if (ev.target === ev.currentTarget) ev.currentTarget.close(); });   // backdrop
+$("#bot-detail").addEventListener("close", () => { detail.bot = null; });
 
 async function loadTrades() {
   try {

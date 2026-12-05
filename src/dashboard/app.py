@@ -685,26 +685,73 @@ def api_brokers_equity(range_: str = Query("all", alias="range", pattern="^(1d|1
     return cached(f"brokers-equity-{range_}-{points}", 60, lambda: _brokers_equity(range_, points))
 
 
+def _range_start(range_: str) -> str:
+    """ISO lower bound for a 1d|1w|1m|all range ("0" sorts before every timestamp)."""
+    since = {"1d": timedelta(days=1), "1w": timedelta(weeks=1), "1m": timedelta(days=31)}.get(range_)
+    return (datetime.now(timezone.utc) - since).strftime("%Y-%m-%dT%H:%M:%SZ") if since else "0"
+
+
+def _epoch(iso: str) -> int:
+    return int(datetime.strptime(iso, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc).timestamp())
+
+
+def _bot_curve(con: sqlite3.Connection, bot_id: str, lo: str, points: int) -> list[list]:
+    """One bot's equity since `lo` as [[epoch, equity], ...], downsampled to about `points` buckets."""
+    span = con.execute("SELECT min(ts), max(ts) FROM equity WHERE bot_id=? AND ts>=?", (bot_id, lo)).fetchone()
+    if not span[0]:
+        return []
+    bucket = max(60, int((_epoch(span[1]) - _epoch(span[0])) / max(10, min(points, 2000))) + 1)
+    rows = con.execute(
+        "SELECT CAST(strftime('%s', ts) AS INTEGER) / ? AS b, max(ts) AS ts, equity FROM equity"
+        " WHERE bot_id=? AND ts>=? GROUP BY b ORDER BY b", (bucket, bot_id, lo)).fetchall()
+    return [[_epoch(r["ts"]), round(r["equity"], 2)] for r in rows]
+
+
 def _brokers_equity(range_: str, points: int):
     con = _bdb()
     try:
-        since = {"1d": timedelta(days=1), "1w": timedelta(weeks=1), "1m": timedelta(days=31)}.get(range_)
-        lo = (datetime.now(timezone.utc) - since).strftime("%Y-%m-%dT%H:%M:%SZ") if since else "0"
-        out = {}
-        for (bid,) in con.execute("SELECT id FROM bots ORDER BY rowid"):
-            first = con.execute("SELECT min(ts), max(ts) FROM equity WHERE bot_id=? AND ts>=?", (bid, lo)).fetchone()
-            if not first[0]:
-                out[bid] = []
-                continue
-            t0 = datetime.strptime(first[0], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc).timestamp()
-            t1 = datetime.strptime(first[1], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc).timestamp()
-            bucket = max(60, int((t1 - t0) / max(10, min(points, 2000))) + 1)
-            rows = con.execute(
-                "SELECT CAST(strftime('%s', ts) AS INTEGER) / ? AS b, max(ts) AS ts, equity FROM equity"
-                " WHERE bot_id=? AND ts>=? GROUP BY b ORDER BY b", (bucket, bid, lo)).fetchall()
-            out[bid] = [[int(datetime.strptime(r["ts"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc).timestamp()),
-                         round(r["equity"], 2)] for r in rows]
+        lo = _range_start(range_)
+        out = {bid: _bot_curve(con, bid, lo, points) for (bid,) in con.execute("SELECT id FROM bots ORDER BY rowid")}
         return {"range": range_, "curves": out}
+    finally:
+        con.close()
+
+
+@app.get("/api/brokers/{bot_id}/detail")
+def api_broker_detail(bot_id: str, range_: str = Query("all", alias="range", pattern="^(1d|1w|1m|all)$"),
+                      points: int = Query(1000, ge=10, le=2000)):
+    """One bot's curve plus its extremes in the range: highest and lowest equity (from the raw rows,
+    not the downsampled curve) and the biggest realised win and loss. Cached 60 s."""
+    return cached(f"broker-detail-{bot_id}-{range_}-{points}", 60, lambda: _broker_detail(bot_id, range_, points))
+
+
+def _broker_detail(bot_id: str, range_: str, points: int):
+    con = _bdb()
+    try:
+        bot = con.execute("SELECT id, strategy, start_balance FROM bots WHERE id=?", (bot_id,)).fetchone()
+        if bot is None:
+            raise HTTPException(404, f"unknown bot: {bot_id}")
+        lo = _range_start(range_)
+
+        def equity_point(order: str):
+            r = con.execute(f"SELECT ts, equity FROM equity WHERE bot_id=? AND ts>=? ORDER BY equity {order}, ts LIMIT 1",
+                            (bot_id, lo)).fetchone()
+            return {"ts": r["ts"], "equity": round(r["equity"], 2)} if r else None
+
+        def trade(order: str, sign: str):
+            r = con.execute("SELECT ts, symbol, qty, price_usd, notional, fee, pnl, reason FROM trades"
+                            f" WHERE bot_id=? AND ts>=? AND pnl {sign} 0 ORDER BY pnl {order}, ts LIMIT 1",
+                            (bot_id, lo)).fetchone()
+            return dict(r) if r else None
+
+        return {
+            "id": bot["id"], "strategy": bot["strategy"], "start_balance": bot["start_balance"], "range": range_,
+            "curve": _bot_curve(con, bot_id, lo, points),
+            "high": equity_point("DESC"), "low": equity_point("ASC"),
+            "best_trade": trade("DESC", ">"), "worst_trade": trade("ASC", "<"),
+            "closed_trades": con.execute("SELECT count(*) FROM trades WHERE bot_id=? AND ts>=? AND pnl IS NOT NULL",
+                                         (bot_id, lo)).fetchone()[0],
+        }
     finally:
         con.close()
 
